@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Credit Card Fraud Detector</title>
+<style>
+  :root {
+    --navy: #1E2761; --navy-deep: #141B4D; --alert: #E63946; --safe: #1B8A6B;
+    --paper: #F4F6FB; --card: #FFFFFF; --line: #E3E7F2; --slate: #5B6685; --ice: #CADCFC;
+    --serif: Cambria, Georgia, "Times New Roman", serif;
+    --sans: Calibri, "Segoe UI", system-ui, -apple-system, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--paper); color: var(--navy); font-family: var(--sans); font-size: 16px; line-height: 1.5; }
+  header { background: var(--navy); color: #fff; padding: 28px 24px 26px; }
+  header .wrap { max-width: 1120px; margin: 0 auto; }
+  h1 { font-family: var(--serif); font-size: clamp(26px, 4vw, 36px); margin: 0 0 6px; line-height: 1.15; }
+  header p { margin: 0; color: var(--ice); max-width: 62ch; }
+  main { max-width: 1120px; margin: 0 auto; padding: 24px; display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr); gap: 24px; align-items: start; }
+  @media (max-width: 860px) { main { grid-template-columns: 1fr; padding: 16px; } }
+  .panel { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 20px; }
+  h2 { font-family: var(--serif); font-size: 20px; margin: 0 0 4px; }
+  .hint { color: var(--slate); font-size: 14px; margin: 0 0 14px; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 16px; }
+  button { font: inherit; cursor: pointer; border-radius: 8px; padding: 10px 16px; border: 1px solid var(--navy); background: #fff; color: var(--navy); }
+  button:hover { background: var(--paper); }
+  button.primary { background: var(--navy); color: #fff; }
+  button.primary:hover { background: var(--navy-deep); }
+  button:focus-visible, input:focus-visible, textarea:focus-visible, summary:focus-visible { outline: 3px solid var(--ice); outline-offset: 2px; }
+  label { display: block; font-size: 14px; color: var(--slate); margin-bottom: 4px; }
+  input[type=number], textarea { width: 100%; font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; color: var(--navy); background: #fff; }
+  textarea { min-height: 64px; font-family: Consolas, "Courier New", monospace; font-size: 13px; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 14px; align-items: end; }
+  details { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 6px; }
+  summary { cursor: pointer; font-weight: 600; margin-bottom: 12px; }
+  .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+  @media (max-width: 560px) { .grid { grid-template-columns: repeat(2, 1fr); } }
+  .grid label { font-size: 12px; margin-bottom: 2px; }
+  .grid input { padding: 6px 8px; font-size: 14px; }
+
+  .result { position: sticky; top: 16px; }
+  .readout { font-family: var(--serif); font-size: clamp(54px, 9vw, 84px); line-height: 1; margin: 6px 0 2px; font-variant-numeric: tabular-nums; }
+  .readout small { font-size: 0.4em; color: var(--slate); margin-left: 4px; }
+  .verdict { font-size: 18px; font-weight: 700; margin: 0 0 18px; }
+  .verdict.fraud { color: var(--alert); } .verdict.genuine { color: var(--safe); } .verdict.idle { color: var(--slate); font-weight: 400; }
+  .gauge { position: relative; height: 14px; border-radius: 7px; background: linear-gradient(90deg, #DDEFE8 0%, #DDEFE8 var(--t), #FADCDF var(--t), #FADCDF 100%); margin: 28px 0 8px; }
+  .gauge .fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 7px; background: var(--safe); width: 0; transition: width .35s ease, background-color .35s ease; }
+  .gauge.fraud .fill { background: var(--alert); }
+  .gauge .tick { position: absolute; top: -8px; bottom: -8px; width: 2px; background: var(--navy); left: var(--t); }
+  .gauge .tick span { position: absolute; top: -20px; left: 50%; transform: translateX(-50%); font-size: 12px; color: var(--navy); white-space: nowrap; }
+  .scale { display: flex; justify-content: space-between; font-size: 12px; color: var(--slate); }
+  .explain { margin: 16px 0 0; font-size: 14px; color: var(--slate); }
+  .model { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); font-size: 14px; color: var(--slate); }
+  .model strong { color: var(--navy); }
+  .error { color: var(--alert); font-size: 14px; margin: 8px 0 0; min-height: 1.2em; }
+  @media (prefers-reduced-motion: reduce) { .gauge .fill { transition: none; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <h1>Credit card fraud detector</h1>
+    <p>Enter a transaction, or load a real example from the test set, and the model estimates how likely it is to be fraud.</p>
+  </div>
+</header>
+
+<main>
+  <section class="panel" aria-labelledby="in-h">
+    <h2 id="in-h">Transaction</h2>
+    <p class="hint">The V1 to V28 values are anonymised, so the quickest way to try the model is to load an example.</p>
+
+    <div class="row">
+      <button type="button" id="load-genuine">Load a genuine example</button>
+      <button type="button" id="load-fraud">Load a fraud example</button>
+    </div>
+
+    <div class="two">
+      <div><label for="f-Time">Time (seconds since first transaction)</label><input type="number" step="any" id="f-Time" data-feature="Time"></div>
+      <div><label for="f-Amount">Amount</label><input type="number" step="any" id="f-Amount" data-feature="Amount"></div>
+    </div>
+
+    <details>
+      <summary>Anonymised features V1 to V28</summary>
+      <div class="grid">
+        {% for f in features if f.startswith('V') %}
+        <div><label for="f-{{ f }}">{{ f }}</label><input type="number" step="any" id="f-{{ f }}" data-feature="{{ f }}"></div>
+        {% endfor %}
+      </div>
+    </details>
+
+    <details>
+      <summary>Paste a row from creditcard.csv</summary>
+      <label for="paste">Comma-separated values in dataset order: Time, V1 to V28, Amount (a trailing Class value is ignored)</label>
+      <textarea id="paste" spellcheck="false"></textarea>
+      <div class="row" style="margin-top:10px"><button type="button" id="fill-paste">Fill the fields</button></div>
+    </details>
+
+    <div class="row" style="margin-top:18px">
+      <button type="button" class="primary" id="predict">Check this transaction</button>
+      <button type="button" id="clear">Clear</button>
+    </div>
+    <p class="error" id="error" role="alert"></p>
+  </section>
+
+  <aside class="panel result" aria-live="polite" aria-labelledby="res-h">
+    <h2 id="res-h">Result</h2>
+    <div class="readout" id="readout">&ndash;<small>%</small></div>
+    <p class="verdict idle" id="verdict">No transaction checked yet.</p>
+
+    <div class="gauge" id="gauge" style="--t: {{ (threshold * 100)|round(1) }}%">
+      <div class="fill" id="fill"></div>
+      <div class="tick"><span>decision line {{ (threshold * 100)|round(1) }}%</span></div>
+    </div>
+    <div class="scale"><span>0%</span><span>fraud probability</span><span>100%</span></div>
+
+    <p class="explain">A transaction is flagged as fraud when its probability is at or above the decision line. The line was chosen on training data to balance catching fraud against false alarms.</p>
+
+    {% if info %}
+    <div class="model">
+      <strong>{{ info.model }}</strong> with {{ info.strategy|lower }}.<br>
+      On the held-out test set: precision {{ (info.precision * 100)|round(1) }}%, recall {{ (info.recall * 100)|round(1) }}%, PR-AUC {{ info.pr_auc|round(3) }}.
+    </div>
+    {% endif %}
+  </aside>
+</main>
+
+<script>
+const FEATURES = {{ features|tojson }};
+const THRESHOLD = {{ threshold }};
+const $ = (id) => document.getElementById(id);
+const inputs = Object.fromEntries(FEATURES.map(f => [f, $("f-" + f)]));
+
+function fill(values) {
+  FEATURES.forEach(f => { inputs[f].value = values[f] ?? ""; });
+  $("error").textContent = "";
+}
+
+async function loadSample(kind) {
+  const r = await fetch("/api/sample/" + kind);
+  if (!r.ok) { $("error").textContent = "No " + kind + " examples are saved. Re-run train_models.py."; return; }
+  fill(await r.json());
+  predict();
+}
+
+async function predict() {
+  const body = {};
+  for (const f of FEATURES) body[f] = inputs[f].value;
+  const r = await fetch("/api/predict", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const data = await r.json();
+  if (!r.ok) { $("error").textContent = data.error; return; }
+  $("error").textContent = "";
+  const pct = data.probability * 100;
+  $("readout").innerHTML = (pct < 0.1 && pct > 0 ? "&lt;0.1" : pct.toFixed(1)) + "<small>%</small>";
+  const v = $("verdict");
+  v.className = "verdict " + (data.is_fraud ? "fraud" : "genuine");
+  v.textContent = data.is_fraud ? "Flagged as likely fraud" : "Looks genuine";
+  $("fill").style.width = Math.max(pct, 0.8) + "%";
+  $("gauge").classList.toggle("fraud", data.is_fraud);
+}
+
+function fillFromPaste() {
+  const parts = $("paste").value.split(/[,\s;]+/).filter(Boolean).map(Number);
+  if (parts.length < 30 || parts.slice(0, 30).some(Number.isNaN)) {
+    $("error").textContent = "Expected 30 numbers in the order Time, V1 to V28, Amount. Found " + parts.length + ".";
+    return;
+  }
+  const values = {};
+  FEATURES.forEach((f, i) => values[f] = parts[i]);   // FEATURES is already in dataset order
+  fill(values);
+  predict();
+}
+
+$("load-genuine").onclick = () => loadSample("genuine");
+$("load-fraud").onclick = () => loadSample("fraud");
+$("predict").onclick = predict;
+$("fill-paste").onclick = fillFromPaste;
+$("clear").onclick = () => {
+  fill({});
+  $("paste").value = "";
+  $("readout").innerHTML = "&ndash;<small>%</small>";
+  $("verdict").className = "verdict idle"; $("verdict").textContent = "No transaction checked yet.";
+  $("fill").style.width = "0"; $("gauge").classList.remove("fraud");
+};
+</script>
+</body>
+</html>
